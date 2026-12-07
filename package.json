@@ -28,6 +28,8 @@
     "@iconify-json/ph": "^1.2.2",
     "@iconify-json/simple-icons": "^1.2.97",
     "@iconify/utils": "^3.1.7",
+    "chrome-launcher": "^1.2.3",
+    "lighthouse": "^13.7.0",
     "playwright": "^1.63.0",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
