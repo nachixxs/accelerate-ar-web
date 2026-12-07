@@ -350,11 +350,54 @@ async function revisarVista(navegador, url, [width, height, minimo]) {
 	];
 }
 
+// La barra del navegador del celular (Nacho, 07/12): al volver a subir aparece y la ventana pierde ~56 px de alto. Donde
+// las unidades de la ventana la siguen (un navegador dentro de una app, o este emulador), la pista medida en svh se
+// acortaba ~335 px y la página saltaba con la escena achicándose. Un cambio de alto chico no tiene que mover nada: ni
+// el largo de la pista, ni lo que se ve arriba de la ventana, ni el paso de la escena.
+export async function revisarBarra(navegador, url) {
+	const [w, h, barra] = [390, 844, 56];
+	const contexto = await navegador.newContext({ viewport: { width: w, height: h }, reducedMotion: 'no-preference' });
+	const pagina = await contexto.newPage();
+	await pagina.goto(url, { waitUntil: 'networkidle' });
+	await pagina.waitForSelector('[data-caso-escena].escena--viva', { state: 'attached' });
+	const et = `${w}x${h}, la barra del navegador aparece (-${barra} px)`;
+	const foto = () => pagina.evaluate(() => {
+		const e = document.querySelector('[data-caso-escena]');
+		return { pista: e.offsetHeight, sigue: Math.round(document.querySelector('#caso').nextElementSibling.getBoundingClientRect().top), paso: e.dataset.paso };
+	});
+	const cambiar = async (alto) => {
+		await pagina.setViewportSize({ width: w, height: alto });
+		await pagina.waitForTimeout(300);
+		return foto();
+	};
+	// Pasada la sección, con la siguiente a media pantalla.
+	await pagina.evaluate(() => scrollTo({ top: document.querySelector('#caso').nextElementSibling.getBoundingClientRect().top + scrollY - innerHeight / 2, behavior: 'instant' }));
+	await pagina.waitForTimeout(300);
+	const [a, b] = [await foto(), await cambiar(h - barra)];
+	// En el medio del paso 3, la barra se va y vuelve.
+	await cambiar(h);
+	await pagina.evaluate(() => {
+		const e = document.querySelector('[data-caso-escena]');
+		const [pasos, intro] = [+e.dataset.pasos, +(e.dataset.intro ?? 0)];
+		const recorrido = e.offsetHeight - e.querySelector('.escena__escenario').offsetHeight;
+		scrollTo({ top: e.getBoundingClientRect().top + scrollY + (recorrido * (intro + 3.5)) / (pasos + intro), behavior: 'instant' });
+	});
+	await pagina.waitForTimeout(300);
+	const pasosVistos = [(await foto()).paso, (await cambiar(h - barra)).paso, (await cambiar(h)).paso];
+	await contexto.close();
+	return [
+		[a.pista === b.pista, `${et}: la pista del caso no cambia de largo (${a.pista} → ${b.pista} px)`],
+		[Math.abs(a.sigue - b.sigue) <= 1, `${et}: pasado el caso, la página no salta (la sección siguiente, ${a.sigue} → ${b.sigue} px)`],
+		[pasosVistos.every((p) => p === '3'), `${et}: en el medio de un paso, la escena no cambia de paso (${pasosVistos.join(' → ')})`],
+	];
+}
+
 export async function revisarCasoVete(navegador, url) {
 	const inicio = Date.now();
 	const casos = await Promise.all([
 		...ANCHOS.flatMap((w) => MODOS.map((modo) => revisarModo(navegador, url, w, modo))),
 		...VISTAS.map((v) => revisarVista(navegador, url, v)),
+		revisarBarra(navegador, url),
 	]);
 	return { chequeos: casos.flat(), ms: Date.now() - inicio };
 }

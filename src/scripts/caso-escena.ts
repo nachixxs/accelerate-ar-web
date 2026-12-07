@@ -9,6 +9,23 @@
 // el medio del paso, suave salvo con movimiento reducido.
 // Sin JS no se agrega escena--viva: la pista no se estira y cada mecánica se ve completa y quieta. Con movimiento
 // reducido corre igual (es lo que cambia de pantalla), y el CSS deja solo fundidos.
+// --vp, el alto de la ventana con el que se arma la pista, se congela en px (Nacho, 07/12): en el celular la barra del
+// navegador aparece al volver a subir y, donde 100svh la sigue (navegadores dentro de una app), la pista se acortaba ~6
+// veces lo que mide la barra y la página saltaba. Solo se vuelve a medir si cambia el ancho (girar el teléfono) o el alto
+// cambia más de lo que mide una barra (una ventana de escritorio que se agranda).
+const BARRA = 160;
+let sonda: HTMLElement | null = null;
+// Lo que mide 100svh ahora, con una sonda fija e invisible (medirlo sobre la pista la cambiaría de largo).
+function altoVentana() {
+	if (!sonda) {
+		sonda = document.createElement('div');
+		sonda.setAttribute('aria-hidden', 'true');
+		sonda.style.cssText = 'position:fixed;top:0;left:0;width:0;height:100svh;visibility:hidden;pointer-events:none';
+		document.body.append(sonda);
+	}
+	return sonda.offsetHeight || innerHeight;
+}
+
 export function escenas() {
 	for (const el of document.querySelectorAll<HTMLElement>('[data-caso-escena]')) {
 		if (el.classList.contains('escena--viva')) continue;
@@ -19,6 +36,13 @@ export function escenas() {
 			return { p, a, b };
 		});
 		el.classList.add('escena--viva');
+		const escenario = el.querySelector<HTMLElement>('.escena__escenario');
+		let vista = { ancho: 0, alto: 0 };
+		const congelar = (alto = altoVentana()) => {
+			vista = { ancho: innerWidth, alto };
+			el.style.setProperty('--vp', `${alto}px`);
+		};
+		congelar();
 
 		// Las capas de cada paso están escondidas (fuera de la pantalla o transparentes) y la carga diferida no las pide a
 		// tiempo: cuando la escena se acerca, se piden todas de una.
@@ -33,13 +57,14 @@ export function escenas() {
 		cerca.observe(el);
 
 		const riel = el.querySelector<HTMLElement>('[data-riel]');
-		const escenario = el.querySelector<HTMLElement>('.escena__escenario');
 		let pendiente = false;
 		let destino: number | null = null;
 		const medir = () => {
 			pendiente = false;
 			const r = el.getBoundingClientRect();
-			const recorrido = r.height - innerHeight;
+			// El escenario se suelta cuando su borde de abajo llega al final de la pista: el recorrido es la pista menos el
+			// escenario, no menos la ventana (con la barra recogida, la ventana es más alta que el escenario).
+			const recorrido = r.height - vista.alto;
 			const avance = recorrido > 0 ? Math.min(1, Math.max(0, -r.top / recorrido)) : 0;
 			el.style.setProperty('--avance', avance.toFixed(4));
 			// data-suelta: el escenario no está fijo (entra, sale o se pasó de largo con un scroll rápido). Ahí la escena no
@@ -69,14 +94,18 @@ export function escenas() {
 			requestAnimationFrame(medir);
 		};
 		addEventListener('scroll', pedir, { passive: true });
-		addEventListener('resize', pedir);
+		addEventListener('resize', () => {
+			const alto = altoVentana();
+			if (innerWidth !== vista.ancho || Math.abs(alto - vista.alto) > BARRA) congelar(alto);
+			pedir();
+		});
 		medir();
 
 		if (!riel) continue;
 		// El medio del paso i, en px de scroll de la página.
 		const irA = (i: number, suave: boolean) => {
 			destino = Math.min(pasos - 1, Math.max(0, i));
-			const recorrido = el.offsetHeight - innerHeight;
+			const recorrido = el.offsetHeight - vista.alto;
 			const top = el.getBoundingClientRect().top + scrollY + (recorrido * (intro + destino + 0.5)) / (pasos + intro);
 			const reducido = matchMedia('(prefers-reduced-motion: reduce)').matches;
 			scrollTo({ top, behavior: suave && !reducido ? 'smooth' : 'instant' });

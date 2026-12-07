@@ -2,6 +2,9 @@
 // La pista de una escena del caso: alta, con el escenario sticky adentro, para que el scroll avance los pasos
 // (scripts/caso-escena.ts marca data-paso y el data-estado de cada pieza con data-ver). Sin JS no se estira ni se
 // fija: la mecánica que la usa se ve completa, en su estado quieto. El encabezado del sitio mide 64 px y flota encima del escenario.
+// El alto de la ventana (--vp) arranca en 100svh y caso-escena.ts lo congela en px: si la barra del navegador del celular
+// aparece o se va y las unidades de la ventana la siguen (navegadores dentro de una app), la pista no cambia de largo y la
+// página no salta (Nacho, 07/12).
 interface Props {
 	pasos: number;
 	/** Cuánto scroll lleva cada paso, en svh. */
@@ -14,7 +17,7 @@ interface Props {
 const { pasos, alto = 80, intro = 0, class: clase, etiqueta } = Astro.props;
 ---
 
-<div class:list={['caso-escena', clase]} data-caso-escena data-pasos={pasos} data-intro={intro || undefined} style={`--pasos: ${pasos + intro}; --alto-paso: ${alto}svh`} role="group" aria-label={etiqueta}>
+<div class:list={['caso-escena', clase]} data-caso-escena data-pasos={pasos} data-intro={intro || undefined} style={`--pasos: ${pasos + intro}; --alto-paso: ${alto / 100}`} role="group" aria-label={etiqueta}>
 	<div class="escena__escenario">
 		<slot />
 	</div>
@@ -27,17 +30,18 @@ const { pasos, alto = 80, intro = 0, class: clase, etiqueta } = Astro.props;
 
 <style>
 	.caso-escena {
+		--vp: 100svh;
 		position: relative;
 	}
 
 	.caso-escena.escena--viva {
-		height: calc(var(--pasos) * var(--alto-paso) + 100svh);
+		height: calc((var(--pasos) * var(--alto-paso) + 1) * var(--vp));
 	}
 
 	.escena--viva > .escena__escenario {
 		position: sticky;
 		top: 0;
-		height: 100svh;
+		height: var(--vp);
 		padding-top: 64px; /* el encabezado flota encima: el fondo de la escena llega hasta arriba */
 		overflow: clip;
 	}
